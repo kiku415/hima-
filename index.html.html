@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ひま？ - World</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        /* デザイン部分は前と同じ */
+        body {
+            background-color: #000; color: #fff; margin: 0; overflow: hidden;
+            font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh;
+        }
+        #comment-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 1;
+        }
+        .comment {
+            position: absolute; white-space: nowrap; font-weight: bold;
+            font-size: 24px; color: rgba(255, 255, 255, 0.9);
+            text-shadow: 2px 2px 0 #000;
+        }
+        #hima-btn {
+            z-index: 10; width: 120px; height: 120px; border-radius: 50%;
+            background: #fff; color: #000; border: none; font-size: 24px;
+            font-weight: bold; font-family: "Yu Mincho", serif;
+            cursor: pointer; box-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+            transition: transform 0.1s;
+        }
+        #hima-btn:active { transform: scale(0.95); }
+        #input-area {
+            position: absolute; bottom: 30px; z-index: 10;
+            display: flex; gap: 10px; width: 90%; max-width: 400px;
+        }
+        input {
+            flex: 1; padding: 10px; border-radius: 20px; border: none;
+            outline: none; background: rgba(255, 255, 255, 0.2); color: #fff;
+        }
+        button.send-btn {
+            padding: 10px 20px; border-radius: 20px; border: none;
+            background: #fff; color: #000; font-weight: bold; cursor: pointer;
+        }
+        /* 接続状態の表示 */
+        #status {
+            position: absolute; top: 10px; left: 10px; font-size: 12px; color: #888;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="status">接続中...</div>
+    <div id="comment-layer"></div>
+    <button id="hima-btn">ひま</button>
+    <div id="input-area">
+        <input type="text" id="msg-input" placeholder="世界へ送信...">
+        <button class="send-btn" id="send-btn">流す</button>
+    </div>
+
+    <script>
+        // ★★★ ここが「登録不要」の魔法の通信設定 ★★★
+        // 無料で使える公共のサーバー（EMQX）に接続します
+        const brokerUrl = 'wss://broker.emqx.io:8084/mqtt';
+        
+        // ★合言葉★ ここを自分だけの秘密の言葉（英数字）に変えてね！
+        // ※これが同じ人同士がつながります。他人と被らないように注意！
+        const myTopic = 'hima-app-secret-12345'; 
+
+        const client = mqtt.connect(brokerUrl);
+
+        // 1. 接続できた時の処理
+        client.on('connect', () => {
+            document.getElementById('status').innerText = "オンライン";
+            document.getElementById('status').style.color = "#0f0";
+            // 合言葉の部屋に入る（購読する）
+            client.subscribe(myTopic);
+        });
+
+        // 2. メッセージが届いた時の処理
+        client.on('message', (topic, message) => {
+            // メッセージを読み取って、画面に流す
+            const msgData = JSON.parse(message.toString());
+            spawnVisualComment(msgData.text, msgData.color);
+        });
+
+        // 3. メッセージを送る処理
+        function publishMessage(text, color = 'white') {
+            if (text.trim() === "") return;
+            
+            const msgData = {
+                text: text,
+                color: color,
+                timestamp: Date.now()
+            };
+            // データをJSON（文字）にして送信
+            client.publish(myTopic, JSON.stringify(msgData));
+        }
+
+
+        // --- 以下は画面のアニメーション（さっきと同じ） ---
+        
+        function spawnVisualComment(text, color) {
+            const layer = document.getElementById('comment-layer');
+            const comment = document.createElement('div');
+            comment.innerText = text;
+            comment.className = 'comment';
+            if (color !== 'white') comment.style.color = color;
+
+            const randomTop = Math.floor(Math.random() * (window.innerHeight - 50));
+            comment.style.top = randomTop + 'px';
+            comment.style.left = '100%';
+            layer.appendChild(comment);
+
+            let position = window.innerWidth;
+            const speed = 3 + Math.random() * 3;
+
+            function move() {
+                position -= speed;
+                comment.style.left = position + 'px';
+                if (position < -200) {
+                    comment.remove();
+                } else {
+                    requestAnimationFrame(move);
+                }
+            }
+            move();
+        }
+
+        // ボタン設定
+        document.getElementById('hima-btn').addEventListener('click', () => {
+            publishMessage('ひま', '#ffffcc');
+        });
+
+        document.getElementById('send-btn').addEventListener('click', () => {
+            const input = document.getElementById('msg-input');
+            publishMessage(input.value, '#ffcccc'); // 自分の色も白で統一してもOK
+            input.value = "";
+        });
+
+        document.getElementById('msg-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') document.getElementById('send-btn').click();
+        });
+
+    </script>
+</body>
+</html>
